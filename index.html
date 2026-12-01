@@ -1,0 +1,301 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Interview Speaking Test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#1e293b}
+header{background:linear-gradient(120deg,#283593,#673ab7);color:white;padding:25px 15px;text-align:center}
+header h1{margin:0;font-size:25px}
+header p{margin:8px 0 0}
+nav{display:flex;justify-content:center;gap:10px;padding:15px}
+button{border:0;border-radius:8px;padding:12px 18px;background:#3949ab;color:white;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+.secondary{background:#64748b}
+.danger{background:#d32f2f}
+main{max-width:760px;margin:10px auto;padding:15px}
+.panel{background:white;padding:22px;border-radius:14px;box-shadow:0 3px 15px #0001;margin-bottom:15px}
+input,textarea{width:100%;padding:12px;margin:7px 0 15px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px}
+label{font-weight:bold}
+.question{font-size:21px;font-weight:bold;line-height:1.5;margin:20px 0}
+.status{padding:12px;background:#eef2ff;border-radius:8px;margin:12px 0}
+.recording{background:#ffebee;color:#b71c1c}
+.hidden{display:none}
+.progress{height:9px;background:#e2e8f0;border-radius:10px;overflow:hidden}
+.progress div{height:100%;background:#4f46e5;width:0}
+.result{text-align:center}
+.score{font-size:48px;color:#3949ab;font-weight:bold}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left}
+.small{font-size:13px;color:#64748b}
+</style>
+</head>
+<body>
+<header>
+<h1>Job Interview Speaking Test</h1>
+<p>English Speaking Assessment</p>
+</header>
+
+<nav>
+<button onclick="showPage('student')">Student</button>
+<button class="secondary" onclick="showPage('teacher')">Teacher</button>
+</nav>
+
+<main>
+<section id="student">
+<div class="panel" id="identity">
+<h2>Student Information</h2>
+<label>Full Name</label>
+<input id="studentName" placeholder="Enter your full name">
+<label>Class</label>
+<input id="studentClass" placeholder="Enter your class">
+<label>Attendance Number</label>
+<input id="studentNumber" type="number" placeholder="Enter your number">
+<button onclick="startTest()">START TEST</button>
+<p class="small">Please use Google Chrome and allow microphone access.</p>
+</div>
+
+<div class="panel hidden" id="testPanel">
+<div>Question <span id="questionNumber">1</span> of 10</div>
+<div class="progress"><div id="progressBar"></div></div>
+<div class="question" id="questionText"></div>
+<div class="status" id="micStatus">Microphone is ready. Press START SPEAKING.</div>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<button id="startButton" onclick="startSpeaking()">🎙 START SPEAKING</button>
+<button id="stopButton" class="danger" onclick="stopSpeaking()" disabled>STOP SPEAKING</button>
+</div>
+<label>Your answer (speech recognition)</label>
+<textarea id="answerText" rows="5" placeholder="Your recognized answer will appear here..."></textarea>
+<p class="small">You may correct the recognized text before continuing. Your transcript will not be saved in the results sheet.</p>
+<div style="display:flex;justify-content:space-between;gap:10px">
+<button class="secondary" onclick="clearAnswer()">CLEAR</button>
+<button id="nextButton" onclick="nextQuestion()">NEXT QUESTION</button>
+</div>
+</div>
+
+<div class="panel hidden result" id="resultPanel">
+<h2>Test Completed</h2>
+<p>Your final score</p>
+<div class="score" id="finalScore">0</div>
+<div id="scoreDetails"></div>
+<p id="saveStatus">Saving your result...</p>
+<button onclick="location.reload()">FINISH</button>
+</div>
+</section>
+
+<section id="teacher" class="hidden">
+<div class="panel">
+<h2>Teacher Login</h2>
+<label>Teacher PIN</label>
+<input id="teacherPin" type="password" placeholder="Enter teacher PIN">
+<button onclick="teacherLogin()">LOGIN</button>
+<p id="teacherStatus" class="small"></p>
+</div>
+<div class="panel hidden" id="teacherResults">
+<h2>Speaking Test Results</h2>
+<button onclick="loadResults()">REFRESH RESULTS</button>
+<div id="resultsArea" style="overflow-x:auto;margin-top:15px"></div>
+</div>
+</section>
+</main>
+
+<script>
+/* We will insert your Apps Script web app URL here in the next step. */
+const API_URL = "PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE";
+
+const questions = [
+{q:"Tell me about yourself.",k:["name","live","education","school","experience","myself","study"],target:35},
+{q:"Why do you want to work here?",k:["want","work","company","job","learn","opportunity","experience"],target:35},
+{q:"What are your strengths?",k:["strength","hardworking","responsible","honest","team","communication","skill"],target:30},
+{q:"What are your weaknesses?",k:["weakness","improve","sometimes","learning","better","develop"],target:25},
+{q:"Why should we hire you?",k:["hire","skill","experience","hardworking","responsible","company","contribute"],target:35},
+{q:"What is your previous work experience?",k:["work","experience","worked","company","job","responsibility","learned"],target:35},
+{q:"How do you handle difficult situations?",k:["difficult","problem","solution","calm","team","think","solve"],target:30},
+{q:"What are your career goals?",k:["career","goal","future","develop","learn","success","skill"],target:30},
+{q:"How do you work in a team?",k:["team","together","communicate","help","respect","share","cooperate"],target:30},
+{q:"Do you have any questions for the interviewer?",k:["question","company","position","responsibility","training","opportunity"],target:20}
+];
+
+let current=0, answers=[], recognition=null, isRecording=false;
+let confidenceValues=[], teacherPin="";
+
+function showPage(page){
+ document.getElementById("student").classList.toggle("hidden",page!=="student");
+ document.getElementById("teacher").classList.toggle("hidden",page!=="teacher");
+}
+
+function startTest(){
+ const name=document.getElementById("studentName").value.trim();
+ const cls=document.getElementById("studentClass").value.trim();
+ const number=document.getElementById("studentNumber").value.trim();
+ if(!name||!cls||!number){alert("Please complete all student information.");return;}
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){alert("Speech recognition is not supported by this browser. Please use Google Chrome.");return;}
+ document.getElementById("identity").classList.add("hidden");
+ document.getElementById("testPanel").classList.remove("hidden");
+ answers=Array(10).fill("");
+ confidenceValues=Array(10).fill(0);
+ current=0;
+ displayQuestion();
+}
+
+function displayQuestion(){
+ document.getElementById("questionNumber").textContent=current+1;
+ document.getElementById("questionText").textContent=questions[current].q;
+ document.getElementById("progressBar").style.width=((current+1)*10)+"%";
+ document.getElementById("answerText").value=answers[current]||"";
+ document.getElementById("nextButton").textContent=current===9?"SUBMIT TEST":"NEXT QUESTION";
+ document.getElementById("micStatus").textContent="Microphone is ready. Press START SPEAKING.";
+ document.getElementById("micStatus").className="status";
+}
+
+function startSpeaking(){
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){alert("Speech recognition is not supported.");return;}
+ try{
+  recognition=new SpeechRecognition();
+  recognition.lang="en-US";
+  recognition.continuous=true;
+  recognition.interimResults=true;
+  recognition.maxAlternatives=1;
+  let finalText="";
+  isRecording=true;
+  document.getElementById("startButton").disabled=true;
+  document.getElementById("stopButton").disabled=false;
+  document.getElementById("micStatus").textContent="Requesting microphone access...";
+  recognition.onstart=()=>{
+   document.getElementById("micStatus").textContent="🔴 RECORDING... Speak clearly in English.";
+   document.getElementById("micStatus").className="status recording";
+  };
+  recognition.onresult=(event)=>{
+   let interim="";
+   for(let i=event.resultIndex;i<event.results.length;i++){
+    const transcript=event.results[i][0].transcript;
+    if(event.results[i].isFinal){
+     finalText+=transcript+" ";
+     confidenceValues[current]=event.results[i][0].confidence||0.7;
+    }else{interim+=transcript;}
+   }
+   document.getElementById("answerText").value=(finalText+interim).trim();
+  };
+  recognition.onerror=(event)=>{
+   let msg="Microphone error: "+event.error;
+   if(event.error==="not-allowed"||event.error==="service-not-allowed")msg="Microphone permission blocked. Check Chrome site permissions.";
+   if(event.error==="no-speech")msg="No speech detected. Please try again.";
+   document.getElementById("micStatus").textContent=msg;
+   document.getElementById("micStatus").className="status recording";
+  };
+  recognition.onend=()=>{
+   isRecording=false;
+   document.getElementById("startButton").disabled=false;
+   document.getElementById("stopButton").disabled=true;
+   if(document.getElementById("micStatus").textContent.includes("RECORDING"))
+    document.getElementById("micStatus").textContent="Recording stopped. You may continue or try again.";
+  };
+  recognition.start();
+ }catch(e){
+  document.getElementById("micStatus").textContent="Could not start microphone: "+e.message;
+  document.getElementById("startButton").disabled=false;
+  document.getElementById("stopButton").disabled=true;
+ }
+}
+
+function stopSpeaking(){
+ if(recognition&&isRecording){recognition.stop();}
+}
+
+function clearAnswer(){
+ document.getElementById("answerText").value="";
+ confidenceValues[current]=0;
+}
+
+function nextQuestion(){
+ if(isRecording)stopSpeaking();
+ answers[current]=document.getElementById("answerText").value.trim();
+ if(current<9){current++;displayQuestion();}
+ else{submitTest();}
+}
+
+function calculateScores(){
+ let content=0,length=0,pron=0;
+ for(let i=0;i<10;i++){
+  const words=answers[i].toLowerCase().match(/[a-z']+/g)||[];
+  const unique=new Set(words);
+  const matches=questions[i].k.filter(k=>answers[i].toLowerCase().includes(k)).length;
+  content+=Math.min(4.5,(matches/Math.max(4,questions[i].k.length))*4.5);
+  length+=Math.min(4.5,(words.length/questions[i].target)*4.5);
+  const conf=confidenceValues[i]||0.7;
+  pron+=Math.max(0,Math.min(1,conf))*1;
+ }
+ content=Math.round(content*100)/100;
+ length=Math.round(length*100)/100;
+ pron=Math.round(pron*100)/100;
+ return {content,pron,length,total:Math.round((content+pron+length)*100)/100};
+}
+
+function jsonp(params,callback){
+ if(API_URL.includes("PASTE_YOUR")){callback({success:false,message:"Apps Script URL has not been configured yet."});return;}
+ const cb="speakingCallback"+Date.now();
+ params.callback=cb;
+ window[cb]=function(data){callback(data);delete window[cb];script.remove();};
+ const script=document.createElement("script");
+ script.src=API_URL+"?"+new URLSearchParams(params).toString();
+ script.onerror=()=>{callback({success:false,message:"Could not connect to the results spreadsheet."});delete window[cb];script.remove();};
+ document.body.appendChild(script);
+}
+
+function submitTest(){
+ answers[current]=document.getElementById("answerText").value.trim();
+ if(isRecording)stopSpeaking();
+ document.getElementById("testPanel").classList.add("hidden");
+ document.getElementById("resultPanel").classList.remove("hidden");
+ const s=calculateScores();
+ document.getElementById("finalScore").textContent=s.total;
+ document.getElementById("scoreDetails").innerHTML=
+  "Content: "+s.content+"/45<br>Pronunciation: "+s.pron+"/10<br>Answer Length: "+s.length+"/45";
+ const params={
+  action:"save",
+  name:document.getElementById("studentName").value.trim(),
+  className:document.getElementById("studentClass").value.trim(),
+  attendance:document.getElementById("studentNumber").value.trim(),
+  content:s.content,pronunciation:s.pron,answerLength:s.length,
+  total:s.total,answered:answers.filter(a=>a.length>0).length
+ };
+ jsonp(params,data=>{
+  document.getElementById("saveStatus").textContent=data.success?"Your result has been saved successfully.":("Save status: "+(data.message||"Please contact your teacher."));
+ });
+}
+
+function teacherLogin(){
+ teacherPin=document.getElementById("teacherPin").value.trim();
+ if(!teacherPin){document.getElementById("teacherStatus").textContent="Enter your PIN.";return;}
+ loadResults();
+}
+
+function loadResults(){
+ jsonp({action:"results",pin:teacherPin},data=>{
+  if(!data.success){
+   document.getElementById("teacherStatus").textContent=data.message||"Login failed.";
+   document.getElementById("teacherResults").classList.add("hidden");
+   return;
+  }
+  document.getElementById("teacherStatus").textContent="Login successful.";
+  document.getElementById("teacherResults").classList.remove("hidden");
+  let html="<table><tr><th>Name</th><th>Class</th><th>No.</th><th>Content</th><th>Pron.</th><th>Length</th><th>Total</th></tr>";
+  (data.results||[]).forEach(r=>{
+   html+="<tr><td>"+safe(r.name)+"</td><td>"+safe(r.className)+"</td><td>"+safe(r.attendance)+"</td><td>"+r.content+"</td><td>"+r.pronunciation+"</td><td>"+r.answerLength+"</td><td><b>"+r.total+"</b></td></tr>";
+  });
+  html+="</table>";
+  document.getElementById("resultsArea").innerHTML=html;
+ });
+}
+
+function safe(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+</script>
+</body>
+</html>
